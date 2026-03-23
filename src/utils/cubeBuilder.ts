@@ -29,16 +29,3 @@ export function buildCubies(config: CubeConfig): CubieData[] {
 
   return cubies;
 }
-
-export function gridToWorld(
-  gridPos: GridPosition,
-  config: CubeConfig,
-): [number, number, number] {
-  const { dimensions, cubieSize, gap } = config;
-  const step = cubieSize + gap;
-  return [
-    (gridPos.x - (dimensions.x - 1) / 2) * step,
-    (gridPos.y - (dimensions.y - 1) / 2) * step,
-    (gridPos.z - (dimensions.z - 1) / 2) * step,
-  ];
-}

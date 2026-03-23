@@ -1,8 +1,6 @@
 import { useCubeStore } from '../../store/cubeStore';
-import { faceToMove, invertMove } from '../../models/Moves';
+import { faceToMove, invertMove, FACE_NAMES } from '../../models/Moves';
 import type { FaceName } from '../../models/Moves';
-
-const FACES: FaceName[] = ['R', 'L', 'U', 'D', 'F', 'B'];
 
 export function ControlPanel() {
   const queueMove = useCubeStore(s => s.queueMove);
@@ -21,7 +19,7 @@ export function ControlPanel() {
     <div className="space-y-4">
       <h2 className="text-lg font-semibold">Moves</h2>
       <div className="grid grid-cols-4 gap-2">
-        {FACES.map(face => (
+        {FACE_NAMES.map(face => (
           <div key={face} className="flex gap-1">
             <button
               className="flex-1 rounded bg-gray-700 px-2 py-1.5 text-sm font-mono hover:bg-gray-600 disabled:opacity-40"

@@ -7,6 +7,8 @@ import { invertMove, FACE_NAMES, faceToMove } from '../models/Moves';
 import { buildCubies } from '../utils/cubeBuilder';
 import { applyMoveToState } from '../utils/rotationEngine';
 
+const SCRAMBLE_MOVE_COUNT = 20;
+
 interface CubeStore {
   config: CubeConfig;
   cubies: CubieData[];
@@ -15,7 +17,6 @@ interface CubeStore {
   pendingMove: Move | null;
 
   setConfig: (partial: Partial<CubeConfig>) => void;
-  rebuildCube: () => void;
   queueMove: (move: Move) => void;
   executeMove: (move: Move) => void;
   clearPending: () => void;
@@ -25,21 +26,17 @@ interface CubeStore {
   setAnimating: (val: boolean) => void;
 }
 
+function resetState(config: CubeConfig) {
+  return { cubies: buildCubies(config), moveHistory: [] as Move[], pendingMove: null, isAnimating: false };
+}
+
 export const useCubeStore = create<CubeStore>((set, get) => ({
   config: DEFAULT_CONFIG,
-  cubies: buildCubies(DEFAULT_CONFIG),
-  moveHistory: [],
-  isAnimating: false,
-  pendingMove: null,
+  ...resetState(DEFAULT_CONFIG),
 
   setConfig: (partial) => {
     const config = { ...get().config, ...partial };
-    set({ config, cubies: buildCubies(config), moveHistory: [], pendingMove: null });
-  },
-
-  rebuildCube: () => {
-    const { config } = get();
-    set({ cubies: buildCubies(config), moveHistory: [], pendingMove: null, isAnimating: false });
+    set({ config, ...resetState(config) });
   },
 
   queueMove: (move) => {
@@ -61,9 +58,8 @@ export const useCubeStore = create<CubeStore>((set, get) => ({
     const { moveHistory, cubies, config, isAnimating } = get();
     if (isAnimating || moveHistory.length === 0) return;
     const lastMove = moveHistory[moveHistory.length - 1];
-    const inverse = invertMove(lastMove);
     set({
-      cubies: applyMoveToState(cubies, inverse, config.dimensions),
+      cubies: applyMoveToState(cubies, invertMove(lastMove), config.dimensions),
       moveHistory: moveHistory.slice(0, -1),
     });
   },
@@ -72,12 +68,10 @@ export const useCubeStore = create<CubeStore>((set, get) => ({
     const { config } = get();
     let cubies = buildCubies(config);
     const moves: Move[] = [];
-    const count = 20;
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < SCRAMBLE_MOVE_COUNT; i++) {
       const face = FACE_NAMES[Math.floor(Math.random() * FACE_NAMES.length)];
       const move = faceToMove(face, config.dimensions);
-      const dir = Math.random() < 0.5 ? 1 : -1;
-      const m: Move = { ...move, direction: dir as 1 | -1 };
+      const m: Move = { ...move, direction: (Math.random() < 0.5 ? 1 : -1) as 1 | -1 };
       cubies = applyMoveToState(cubies, m, config.dimensions);
       moves.push(m);
     }
@@ -85,7 +79,7 @@ export const useCubeStore = create<CubeStore>((set, get) => ({
   },
 
   reset: () => {
-    get().rebuildCube();
+    set(resetState(get().config));
   },
 
   setAnimating: (val) => set({ isAnimating: val }),

@@ -7,25 +7,17 @@ import { useCubeStore } from '../store/cubeStore';
 import type { Axis } from '../models/Moves';
 import type { CubieFaceColors } from '../models/CubeState';
 
-// --- constants -----------------------------------------------------------
-
 const BODY_COLOR = '#1a1a1a';
 const STICKER_OFFSET = 0.001;
 const STICKER_INSET = 0.15;
 const STICKER_RADIUS = 0.08;
-
-// Max instances (supports up to 6×6×6)
 const MAX_BODIES = 216;
 const MAX_STICKERS = 216;
-
-// --- pre-allocated temporaries (zero-alloc render loop) ------------------
 
 const _mat4 = new THREE.Matrix4();
 const _stickerMat = new THREE.Matrix4();
 const _rotMat = new THREE.Matrix4();
 const _euler = new THREE.Euler();
-
-// --- geometry helpers ----------------------------------------------------
 
 function createStickerGeometry(size: number): THREE.ShapeGeometry {
   const w = size - STICKER_INSET;
@@ -47,8 +39,6 @@ function createStickerGeometry(size: number): THREE.ShapeGeometry {
   return new THREE.ShapeGeometry(shape);
 }
 
-// --- face definitions (sticker offsets + rotations) -----------------------
-
 interface FaceDef {
   key: keyof CubieFaceColors;
   dir: [number, number, number];
@@ -64,15 +54,27 @@ const FACE_DEFS: FaceDef[] = [
   { key: 'nz', dir: [0, 0, -1], euler: new THREE.Euler(0, Math.PI, 0) },
 ];
 
-// --- sticker instance data -----------------------------------------------
+// Pre-compute local matrices for each face direction (only depends on cubieSize)
+function buildFaceLocalMatrices(cubieSize: number): Map<keyof CubieFaceColors, THREE.Matrix4> {
+  const half = cubieSize / 2;
+  const offset = half + STICKER_OFFSET;
+  const map = new Map<keyof CubieFaceColors, THREE.Matrix4>();
+  for (const face of FACE_DEFS) {
+    const mat = new THREE.Matrix4().compose(
+      new THREE.Vector3(face.dir[0] * offset, face.dir[1] * offset, face.dir[2] * offset),
+      new THREE.Quaternion().setFromEuler(face.euler),
+      new THREE.Vector3(1, 1, 1),
+    );
+    map.set(face.key, mat);
+  }
+  return map;
+}
 
 interface StickerInstance {
   cubieIndex: number;
-  localMatrix: THREE.Matrix4;
+  faceKey: keyof CubieFaceColors;
   color: THREE.Color;
 }
-
-// --- animation state -----------------------------------------------------
 
 interface AnimState {
   axis: Axis;
@@ -80,7 +82,43 @@ interface AnimState {
   target: { angle: number };
 }
 
-// --- component -----------------------------------------------------------
+function updateMatrices(
+  cubies: ReturnType<typeof useCubeStore.getState>['cubies'],
+  stickerInstances: StickerInstance[],
+  faceLocalMatrices: Map<keyof CubieFaceColors, THREE.Matrix4>,
+  bodyMesh: THREE.InstancedMesh,
+  stickerMesh: THREE.InstancedMesh,
+  step: number,
+  offsetX: number,
+  offsetY: number,
+  offsetZ: number,
+  rotMat?: THREE.Matrix4,
+  affected?: Set<number>,
+) {
+  cubies.forEach((cubie, i) => {
+    const wx = (cubie.gridPosition.x - offsetX) * step;
+    const wy = (cubie.gridPosition.y - offsetY) * step;
+    const wz = (cubie.gridPosition.z - offsetZ) * step;
+    _mat4.makeTranslation(wx, wy, wz);
+    if (rotMat && affected?.has(i)) _mat4.premultiply(rotMat);
+    bodyMesh.setMatrixAt(i, _mat4);
+  });
+  bodyMesh.count = cubies.length;
+  bodyMesh.instanceMatrix.needsUpdate = true;
+
+  stickerInstances.forEach((s, i) => {
+    const cubie = cubies[s.cubieIndex];
+    const wx = (cubie.gridPosition.x - offsetX) * step;
+    const wy = (cubie.gridPosition.y - offsetY) * step;
+    const wz = (cubie.gridPosition.z - offsetZ) * step;
+    _mat4.makeTranslation(wx, wy, wz);
+    if (rotMat && affected?.has(s.cubieIndex)) _mat4.premultiply(rotMat);
+    _stickerMat.copy(_mat4).multiply(faceLocalMatrices.get(s.faceKey)!);
+    stickerMesh.setMatrixAt(i, _stickerMat);
+  });
+  stickerMesh.count = stickerInstances.length;
+  stickerMesh.instanceMatrix.needsUpdate = true;
+}
 
 export function RubiksCube() {
   const config = useCubeStore(s => s.config);
@@ -97,14 +135,12 @@ export function RubiksCube() {
 
   const { cubieSize, gap, dimensions } = config;
 
-  // Shared geometries (recreated only when cubieSize changes)
-  const bodyGeo = useMemo(
-    () => new RoundedBoxGeometry(cubieSize, cubieSize, cubieSize, 4, 0.06),
-    [cubieSize],
-  );
+  const bodyGeo = useMemo(() => new RoundedBoxGeometry(cubieSize, cubieSize, cubieSize, 4, 0.06), [cubieSize]);
   const stickerGeo = useMemo(() => createStickerGeometry(cubieSize), [cubieSize]);
 
-  // Shared materials (created once)
+  useEffect(() => () => bodyGeo.dispose(), [bodyGeo]);
+  useEffect(() => () => stickerGeo.dispose(), [stickerGeo]);
+
   const bodyMat = useMemo(
     () => new THREE.MeshStandardMaterial({ color: BODY_COLOR, roughness: 0.5, metalness: 0.1 }),
     [],
@@ -114,77 +150,45 @@ export function RubiksCube() {
     [],
   );
 
-  // Pre-compute sticker local matrices + colors from cubie state
-  const stickerData = useMemo(() => {
-    const half = cubieSize / 2;
-    const result: StickerInstance[] = [];
+  useEffect(() => () => { bodyMat.dispose(); stickerMat.dispose(); }, [bodyMat, stickerMat]);
 
+  // Face local matrices only depend on cubieSize, not on cubie state
+  const faceLocalMatrices = useMemo(() => buildFaceLocalMatrices(cubieSize), [cubieSize]);
+
+  // Sticker instances: only store cubieIndex, faceKey, and color (no Matrix4 per sticker)
+  const stickerInstances = useMemo(() => {
+    const result: StickerInstance[] = [];
     cubies.forEach((cubie, cubieIndex) => {
       for (const face of FACE_DEFS) {
         const colorStr = cubie.faceColors[face.key];
         if (!colorStr) continue;
-
-        const offset = half + STICKER_OFFSET;
-        const localMatrix = new THREE.Matrix4().compose(
-          new THREE.Vector3(
-            face.dir[0] * offset,
-            face.dir[1] * offset,
-            face.dir[2] * offset,
-          ),
-          new THREE.Quaternion().setFromEuler(face.euler),
-          new THREE.Vector3(1, 1, 1),
-        );
-
-        result.push({ cubieIndex, localMatrix, color: new THREE.Color(colorStr) });
+        result.push({ cubieIndex, faceKey: face.key, color: new THREE.Color(colorStr) });
       }
     });
-
     return result;
-  }, [cubies, cubieSize]);
+  }, [cubies]);
 
-  // Grid-to-world constants
   const step = cubieSize + gap;
   const offsetX = (dimensions.x - 1) / 2;
   const offsetY = (dimensions.y - 1) / 2;
   const offsetZ = (dimensions.z - 1) / 2;
 
-  // Set sticker colors once when stickerData changes (not every frame)
+  // Set sticker colors when instances change
   useEffect(() => {
     if (!stickerRef.current) return;
-    stickerData.forEach((s, i) => stickerRef.current!.setColorAt(i, s.color));
-    stickerRef.current.count = stickerData.length;
+    stickerInstances.forEach((s, i) => stickerRef.current!.setColorAt(i, s.color));
+    stickerRef.current.count = stickerInstances.length;
     if (stickerRef.current.instanceColor) {
       stickerRef.current.instanceColor.needsUpdate = true;
     }
-  }, [stickerData]);
+  }, [stickerInstances]);
 
-  // Set static instance matrices when cubies change (no animation)
+  // Set static matrices when cubies change
   useEffect(() => {
     if (!bodyRef.current || !stickerRef.current) return;
+    updateMatrices(cubies, stickerInstances, faceLocalMatrices, bodyRef.current, stickerRef.current, step, offsetX, offsetY, offsetZ);
+  }, [cubies, stickerInstances, faceLocalMatrices, step, offsetX, offsetY, offsetZ]);
 
-    cubies.forEach((cubie, i) => {
-      const wx = (cubie.gridPosition.x - offsetX) * step;
-      const wy = (cubie.gridPosition.y - offsetY) * step;
-      const wz = (cubie.gridPosition.z - offsetZ) * step;
-      _mat4.makeTranslation(wx, wy, wz);
-      bodyRef.current!.setMatrixAt(i, _mat4);
-    });
-    bodyRef.current.count = cubies.length;
-    bodyRef.current.instanceMatrix.needsUpdate = true;
-
-    stickerData.forEach((s, i) => {
-      const cubie = cubies[s.cubieIndex];
-      const wx = (cubie.gridPosition.x - offsetX) * step;
-      const wy = (cubie.gridPosition.y - offsetY) * step;
-      const wz = (cubie.gridPosition.z - offsetZ) * step;
-      _mat4.makeTranslation(wx, wy, wz);
-      _stickerMat.copy(_mat4).multiply(s.localMatrix);
-      stickerRef.current!.setMatrixAt(i, _stickerMat);
-    });
-    stickerRef.current.instanceMatrix.needsUpdate = true;
-  }, [cubies, stickerData, step, offsetX, offsetY, offsetZ]);
-
-  // Start animation when a move is queued
   useEffect(() => {
     if (!pendingMove || isAnimating) return;
 
@@ -194,9 +198,7 @@ export function RubiksCube() {
 
     const affected = new Set<number>();
     cubies.forEach((cubie, i) => {
-      if (cubie.gridPosition[move.axis] === move.layerIndex) {
-        affected.add(i);
-      }
+      if (cubie.gridPosition[move.axis] === move.layerIndex) affected.add(i);
     });
 
     const target = { angle: 0 };
@@ -213,65 +215,28 @@ export function RubiksCube() {
       });
   }, [pendingMove, isAnimating, cubies, config.animationSpeed, setAnimating, clearPending, executeMove]);
 
-  // Render loop: tick easing + update matrices during animation
   useFrame(() => {
     JEASINGS.update();
 
     const anim = animRef.current;
     if (!anim || !bodyRef.current || !stickerRef.current) return;
 
-    // Build rotation matrix for the animated slice
     _euler.set(0, 0, 0);
     _euler[anim.axis] = anim.target.angle;
     _rotMat.makeRotationFromEuler(_euler);
 
-    // Update body instance matrices
-    cubies.forEach((cubie, i) => {
-      const wx = (cubie.gridPosition.x - offsetX) * step;
-      const wy = (cubie.gridPosition.y - offsetY) * step;
-      const wz = (cubie.gridPosition.z - offsetZ) * step;
-      _mat4.makeTranslation(wx, wy, wz);
-
-      if (anim.affectedIndices.has(i)) {
-        _mat4.premultiply(_rotMat);
-      }
-
-      bodyRef.current!.setMatrixAt(i, _mat4);
-    });
-    bodyRef.current.instanceMatrix.needsUpdate = true;
-
-    // Update sticker instance matrices
-    stickerData.forEach((s, i) => {
-      const cubie = cubies[s.cubieIndex];
-      const wx = (cubie.gridPosition.x - offsetX) * step;
-      const wy = (cubie.gridPosition.y - offsetY) * step;
-      const wz = (cubie.gridPosition.z - offsetZ) * step;
-      _mat4.makeTranslation(wx, wy, wz);
-
-      if (anim.affectedIndices.has(s.cubieIndex)) {
-        _mat4.premultiply(_rotMat);
-      }
-
-      _stickerMat.copy(_mat4).multiply(s.localMatrix);
-      stickerRef.current!.setMatrixAt(i, _stickerMat);
-    });
-    stickerRef.current.instanceMatrix.needsUpdate = true;
+    updateMatrices(
+      cubies, stickerInstances, faceLocalMatrices,
+      bodyRef.current, stickerRef.current,
+      step, offsetX, offsetY, offsetZ,
+      _rotMat, anim.affectedIndices,
+    );
   });
 
   return (
     <>
-      <instancedMesh
-        key={`body-${cubieSize}`}
-        ref={bodyRef}
-        args={[bodyGeo, bodyMat, MAX_BODIES]}
-        frustumCulled={false}
-      />
-      <instancedMesh
-        key={`sticker-${cubieSize}`}
-        ref={stickerRef}
-        args={[stickerGeo, stickerMat, MAX_STICKERS]}
-        frustumCulled={false}
-      />
+      <instancedMesh key={`body-${cubieSize}`} ref={bodyRef} args={[bodyGeo, bodyMat, MAX_BODIES]} frustumCulled={false} />
+      <instancedMesh key={`sticker-${cubieSize}`} ref={stickerRef} args={[stickerGeo, stickerMat, MAX_STICKERS]} frustumCulled={false} />
     </>
   );
 }
