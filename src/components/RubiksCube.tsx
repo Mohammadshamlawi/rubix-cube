@@ -9,7 +9,7 @@ import { gridToWorld } from '../utils/cubeBuilder';
 export function RubiksCube() {
   const cubeGroupRef = useRef<THREE.Group>(null);
   const rotationGroupRef = useRef<THREE.Group>(null);
-  const cubieRefsMap = useRef<Map<string, React.RefObject<THREE.Mesh | null>>>(new Map());
+  const cubieRefsMap = useRef<Map<string, React.RefObject<THREE.Group | null>>>(new Map());
 
   const config = useCubeStore(s => s.config);
   const cubies = useCubeStore(s => s.cubies);
@@ -23,7 +23,7 @@ export function RubiksCube() {
   // Ensure refs exist for all cubies
   for (const cubie of cubies) {
     if (!cubieRefsMap.current.has(cubie.id)) {
-      cubieRefsMap.current.set(cubie.id, createRef<THREE.Mesh>());
+      cubieRefsMap.current.set(cubie.id, createRef<THREE.Group>());
     }
   }
 
