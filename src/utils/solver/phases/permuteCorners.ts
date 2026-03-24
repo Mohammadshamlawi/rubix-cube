@@ -1,5 +1,6 @@
 import type { Solver } from '../algorithmSolver';
 import { CORNERS } from '../types';
+import { applyU, saveSolver, restoreSolver } from './phaseUtils';
 
 /** Aa perm: corner 3-cycle. Orientation-preserving. UFL fixed. */
 const AA_PERM = "R' F R' B2 R F' R' B2 R2";
@@ -26,29 +27,26 @@ export function solvePermuteCorners(solver: Solver): void {
 
     if (count === 2) {
       // Odd parity: apply T-perm to break the swap
-      // Try to find the best conjugation
-      const base = snap(solver);
+      const base = saveSolver(solver);
       let best = 0;
       let bestSetup = 0;
       for (let s = 0; s < 4; s++) {
-        restore(solver, base);
+        restoreSolver(solver, base);
         applyU(solver, s);
         solver.apply(T_PERM);
         applyU(solver, (4 - s) % 4);
         const c = bestAUFCount(solver);
         if (c > best || (c !== 2 && best === 2)) { best = c; bestSetup = s; }
       }
-      restore(solver, base);
+      restoreSolver(solver, base);
       applyU(solver, bestSetup);
       solver.apply(T_PERM);
       applyU(solver, (4 - bestSetup) % 4);
     } else if (count === 1) {
-      // Place correct corner at UFL, apply Aa
       applyBestAUF(solver);
       placeCorrectAtUFL(solver);
       solver.apply(AA_PERM);
     } else {
-      // 0 correct: apply Aa to create 1+
       solver.apply(AA_PERM);
     }
   }
@@ -73,7 +71,6 @@ function bestAUFCount(solver: Solver): number {
   return best;
 }
 
-/** Apply U to get to the best AUF position */
 function applyBestAUF(solver: Solver): void {
   let best = countCorrect(solver);
   let bestU = 0;
@@ -91,25 +88,6 @@ function placeCorrectAtUFL(solver: Solver): void {
     if (isInPosition(solver, 'UFL')) return;
     solver.apply('U');
   }
-}
-
-function snap(solver: Solver) {
-  return {
-    cubies: solver.cubies.map(c => ({ ...c, gridPosition: { ...c.gridPosition }, faceColors: { ...c.faceColors } })),
-    moves: [...solver.moves],
-  };
-}
-
-function restore(solver: Solver, s: { cubies: any[]; moves: string[] }) {
-  solver.cubies = s.cubies.map((c: any) => ({ ...c, gridPosition: { ...c.gridPosition }, faceColors: { ...c.faceColors } }));
-  solver.moves = [...s.moves];
-}
-
-function applyU(solver: Solver, n: number): void {
-  const turns = n % 4;
-  if (turns === 1) solver.apply('U');
-  else if (turns === 2) solver.apply('U2');
-  else if (turns === 3) solver.apply("U'");
 }
 
 function allInPosition(solver: Solver): boolean {

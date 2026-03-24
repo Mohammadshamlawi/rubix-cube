@@ -10,7 +10,8 @@ import {
   CENTERS,
   EDGES,
   CORNERS,
-  getCubie,
+  gridKey,
+  buildCubieIndex,
 } from './types';
 import { solveDCross } from './phases/dCross';
 import { solveDCorners } from './phases/dCorners';
@@ -22,10 +23,14 @@ import { solvePermuteEdges } from './phases/permuteEdges';
 
 /** Mutable solver context — phases mutate cubies and push to moves */
 export class Solver {
-  cubies: CubieData[];
+  private _cubies: CubieData[] = [];
+  private _index: Map<string, CubieData> | null = null;
   dims: Dimensions;
   colorToFace: Map<string, FaceId>;
   moves: string[];
+
+  get cubies(): CubieData[] { return this._cubies; }
+  set cubies(value: CubieData[]) { this._cubies = value; this._index = null; }
 
   constructor(cubies: CubieData[], config: CubeConfig) {
     this.cubies = cubies.map(c => ({ ...c, faceColors: { ...c.faceColors } }));
@@ -34,16 +39,22 @@ export class Solver {
 
     this.colorToFace = new Map();
     for (const [face, [x, y, z]] of Object.entries(CENTERS)) {
-      const cubie = getCubie(this.cubies, x, y, z)!;
+      const cubie = this.getCubieAt(x, y, z)!;
       const dir = FACE_TO_DIR[face as FaceId];
       const color = cubie.faceColors[dir]!;
       this.colorToFace.set(color, face as FaceId);
     }
   }
 
+  /** O(1) cubie lookup by grid position, with lazy index rebuild */
+  getCubieAt(x: number, y: number, z: number): CubieData | undefined {
+    if (!this._index) this._index = buildCubieIndex(this.cubies);
+    return this._index.get(gridKey(x, y, z));
+  }
+
   /** Read which face a sticker at (x,y,z) on direction `dir` belongs to */
   getSticker(x: number, y: number, z: number, dir: StickerDir): FaceId | undefined {
-    const cubie = getCubie(this.cubies, x, y, z);
+    const cubie = this.getCubieAt(x, y, z);
     const color = cubie?.faceColors[dir];
     return color ? this.colorToFace.get(color) : undefined;
   }
@@ -58,6 +69,7 @@ export class Solver {
       }
       this.moves.push(token);
     }
+    this._index = null;
   }
 
   /** Check if a specific edge slot has the correct piece with correct orientation */

@@ -1,18 +1,11 @@
-import type { CubeConfig, Dimensions } from '../models/CubeConfig';
-import type { CubieData } from '../models/CubeState';
+import type { Dimensions } from '../models/CubeConfig';
 import type { Move } from '../models/Moves';
 import { invertMove } from '../models/Moves';
-import { generateAlgorithmSolution } from './solver/algorithmSolver';
+
+export { generateAlgorithmSolution } from './solver/algorithmSolver';
 
 export function generateHistorySolution(moveHistory: Move[]): Move[] {
   return [...moveHistory].reverse().map(invertMove);
-}
-
-export function generateAlgorithmSolutionFromState(
-  cubies: CubieData[],
-  config: CubeConfig,
-): Move[] {
-  return generateAlgorithmSolution(cubies, config);
 }
 
 interface FaceNotation {

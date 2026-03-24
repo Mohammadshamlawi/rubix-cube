@@ -86,6 +86,20 @@ export const U_CORNER_ABOVE: Record<string, string> = {
 /** U-corner slots in CW order: U moves UFR→UFL→UBL→UBR→UFR */
 export const U_CORNER_CW: string[] = ['UFR', 'UFL', 'UBL', 'UBR'];
 
+/** Build a key for grid-position-based lookup */
+export function gridKey(x: number, y: number, z: number): string {
+  return `${x},${y},${z}`;
+}
+
+/** Build an index for O(1) cubie lookup by grid position */
+export function buildCubieIndex(cubies: CubieData[]): Map<string, CubieData> {
+  const map = new Map<string, CubieData>();
+  for (const c of cubies) {
+    map.set(gridKey(c.gridPosition.x, c.gridPosition.y, c.gridPosition.z), c);
+  }
+  return map;
+}
+
 export function getCubie(cubies: CubieData[], x: number, y: number, z: number): CubieData | undefined {
   return cubies.find(c =>
     c.gridPosition.x === x && c.gridPosition.y === y && c.gridPosition.z === z

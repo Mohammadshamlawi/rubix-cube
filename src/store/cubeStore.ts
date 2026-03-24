@@ -6,7 +6,7 @@ import type { Move, SolverMove, SolverState, SolverType } from '../models/Moves'
 import { invertMove, FACE_NAMES, faceToMove } from '../models/Moves';
 import { buildCubies } from '../utils/cubeBuilder';
 import { applyMoveToState } from '../utils/rotationEngine';
-import { generateHistorySolution, generateAlgorithmSolutionFromState, moveToNotation } from '../utils/solverEngine';
+import { generateHistorySolution, generateAlgorithmSolution, moveToNotation } from '../utils/solverEngine';
 const SOLVER_RESET = { solverMoves: [] as SolverMove[], solverProgress: 0 };
 
 interface CubeStore {
@@ -162,7 +162,7 @@ export const useCubeStore = create<CubeStore>((set, get) => ({
     const is3x3 = config.dimensions.x === 3 && config.dimensions.y === 3 && config.dimensions.z === 3;
 
     if (solverType === 'algorithm' && is3x3) {
-      solution = generateAlgorithmSolutionFromState(cubies, config);
+      solution = generateAlgorithmSolution(cubies, config);
     } else {
       if (moveHistory.length === 0) return;
       solution = generateHistorySolution(moveHistory);
