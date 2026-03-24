@@ -2,12 +2,12 @@ import { create } from 'zustand';
 import type { CubeConfig } from '../models/CubeConfig';
 import { DEFAULT_CONFIG } from '../models/CubeConfig';
 import type { CubieData } from '../models/CubeState';
-import type { Move } from '../models/Moves';
+import type { Move, SolverMove, SolverState, SolverType } from '../models/Moves';
 import { invertMove, FACE_NAMES, faceToMove } from '../models/Moves';
 import { buildCubies } from '../utils/cubeBuilder';
 import { applyMoveToState } from '../utils/rotationEngine';
-
-const SCRAMBLE_MOVE_COUNT = 20;
+import { generateHistorySolution, generateAlgorithmSolutionFromState, moveToNotation } from '../utils/solverEngine';
+const SOLVER_RESET = { solverMoves: [] as SolverMove[], solverProgress: 0 };
 
 interface CubeStore {
   config: CubeConfig;
@@ -16,71 +16,212 @@ interface CubeStore {
   isAnimating: boolean;
   pendingMove: Move | null;
 
+  // Solver
+  solverState: SolverState;
+  solverType: SolverType;
+  moveQueue: Move[];
+  solverMoves: SolverMove[];
+  solverProgress: number;
+
+  // Scramble
+  scrambleMoveCount: number;
+
   setConfig: (partial: Partial<CubeConfig>) => void;
   queueMove: (move: Move) => void;
-  executeMove: (move: Move) => void;
   clearPending: () => void;
   undo: () => void;
   scramble: () => void;
   reset: () => void;
   setAnimating: (val: boolean) => void;
+  completeMoveAnimation: (move: Move) => void;
+
+  // Solver actions
+  setSolverType: (type: SolverType) => void;
+  setScrambleMoveCount: (count: number) => void;
+  startSolve: () => void;
+  stopSolve: () => void;
+  pauseSolve: () => void;
+  resumeSolve: () => void;
 }
 
 function resetState(config: CubeConfig) {
-  return { cubies: buildCubies(config), moveHistory: [] as Move[], pendingMove: null, isAnimating: false };
+  return {
+    cubies: buildCubies(config),
+    moveHistory: [] as Move[],
+    pendingMove: null as Move | null,
+    isAnimating: false,
+    solverState: 'idle' as SolverState,
+    moveQueue: [] as Move[],
+    solverMoves: [] as SolverMove[],
+    solverProgress: 0,
+  };
 }
 
 export const useCubeStore = create<CubeStore>((set, get) => ({
   config: DEFAULT_CONFIG,
   ...resetState(DEFAULT_CONFIG),
+  solverType: 'algorithm' as SolverType,
+  scrambleMoveCount: 20,
 
   setConfig: (partial) => {
+    get().stopSolve();
     const config = { ...get().config, ...partial };
     set({ config, ...resetState(config) });
   },
 
   queueMove: (move) => {
-    if (get().isAnimating) return;
-    set({ pendingMove: move });
-  },
-
-  executeMove: (move) => {
-    const { cubies, config, moveHistory } = get();
-    set({
-      cubies: applyMoveToState(cubies, move, config.dimensions),
-      moveHistory: [...moveHistory, move],
-    });
+    const { isAnimating, solverState } = get();
+    if (isAnimating || solverState !== 'idle') return;
+    set({ pendingMove: move, ...SOLVER_RESET });
   },
 
   clearPending: () => set({ pendingMove: null }),
 
   undo: () => {
-    const { moveHistory, cubies, config, isAnimating } = get();
-    if (isAnimating || moveHistory.length === 0) return;
+    const { moveHistory, cubies, config, isAnimating, solverState } = get();
+    if (isAnimating || solverState !== 'idle' || moveHistory.length === 0) return;
     const lastMove = moveHistory[moveHistory.length - 1];
     set({
       cubies: applyMoveToState(cubies, invertMove(lastMove), config.dimensions),
       moveHistory: moveHistory.slice(0, -1),
+      ...SOLVER_RESET,
     });
   },
 
   scramble: () => {
-    const { config } = get();
+    get().stopSolve();
+    const { config, scrambleMoveCount } = get();
     let cubies = buildCubies(config);
     const moves: Move[] = [];
-    for (let i = 0; i < SCRAMBLE_MOVE_COUNT; i++) {
+    for (let i = 0; i < scrambleMoveCount; i++) {
       const face = FACE_NAMES[Math.floor(Math.random() * FACE_NAMES.length)];
       const move = faceToMove(face, config.dimensions);
       const m: Move = { ...move, direction: (Math.random() < 0.5 ? 1 : -1) as 1 | -1 };
       cubies = applyMoveToState(cubies, m, config.dimensions);
       moves.push(m);
     }
-    set({ cubies, moveHistory: moves, pendingMove: null, isAnimating: false });
+    set({ cubies, moveHistory: moves, pendingMove: null, isAnimating: false, ...SOLVER_RESET });
   },
 
   reset: () => {
+    get().stopSolve();
     set(resetState(get().config));
   },
 
   setAnimating: (val) => set({ isAnimating: val }),
+
+  completeMoveAnimation: (move) => {
+    const { cubies, config, moveHistory, moveQueue, solverState, solverMoves, solverProgress } = get();
+
+    const newCubies = applyMoveToState(cubies, move, config.dimensions);
+    const newHistory = [...moveHistory, move];
+
+    const isSolving = solverState === 'solving' || solverState === 'paused';
+    const feedNext = solverState === 'solving' && moveQueue.length > 0;
+    const nextProgress = feedNext ? solverProgress + 1 : solverProgress;
+
+    const updatedSolverMoves = isSolving
+      ? solverMoves.map((sm, i) =>
+          i === solverProgress ? { ...sm, status: 'done' as const }
+          : i === nextProgress && feedNext ? { ...sm, status: 'active' as const }
+          : sm
+        )
+      : solverMoves;
+
+    if (feedNext) {
+      set({
+        cubies: newCubies,
+        moveHistory: newHistory,
+        isAnimating: false,
+        pendingMove: moveQueue[0],
+        moveQueue: moveQueue.slice(1),
+        solverMoves: updatedSolverMoves,
+        solverProgress: nextProgress,
+      });
+    } else {
+      const done = solverState === 'solving' && moveQueue.length === 0;
+      set({
+        cubies: newCubies,
+        moveHistory: newHistory,
+        isAnimating: false,
+        pendingMove: null,
+        solverState: done ? 'idle' : solverState,
+        solverMoves: updatedSolverMoves,
+      });
+    }
+  },
+
+  setSolverType: (type) => set({ solverType: type }),
+  setScrambleMoveCount: (count) => set({ scrambleMoveCount: Math.max(1, Math.min(100, count)) }),
+
+  startSolve: () => {
+    const { moveHistory, solverState, config, solverType, cubies } = get();
+    if (solverState !== 'idle') return;
+
+    let solution: Move[];
+    const is3x3 = config.dimensions.x === 3 && config.dimensions.y === 3 && config.dimensions.z === 3;
+
+    if (solverType === 'algorithm' && is3x3) {
+      solution = generateAlgorithmSolutionFromState(cubies, config);
+    } else {
+      if (moveHistory.length === 0) return;
+      solution = generateHistorySolution(moveHistory);
+    }
+
+    if (solution.length === 0) return;
+
+    const solverMoves: SolverMove[] = solution.map((m, i) => ({
+      move: m,
+      notation: moveToNotation(m, config.dimensions),
+      status: i === 0 ? 'active' as const : 'pending' as const,
+    }));
+
+    set({
+      solverState: 'solving',
+      moveQueue: solution.slice(1),
+      solverMoves,
+      solverProgress: 0,
+      pendingMove: solution[0],
+    });
+  },
+
+  stopSolve: () => {
+    const { solverState, solverMoves } = get();
+    if (solverState === 'idle') return;
+    set({
+      solverState: 'idle',
+      moveQueue: [],
+      solverMoves: solverMoves.map(sm =>
+        sm.status === 'active' ? { ...sm, status: 'done' as const } : sm
+      ),
+    });
+  },
+
+  pauseSolve: () => {
+    if (get().solverState !== 'solving') return;
+    set({ solverState: 'paused' });
+  },
+
+  resumeSolve: () => {
+    const { solverState, moveQueue, isAnimating, solverMoves, solverProgress } = get();
+    if (solverState !== 'paused' || moveQueue.length === 0) return;
+
+    if (!isAnimating) {
+      // Feed next move immediately
+      const nextProgress = solverProgress + 1;
+      const nextSolverMoves = solverMoves.map((sm, i) =>
+        i === nextProgress ? { ...sm, status: 'active' as const } : sm
+      );
+      set({
+        solverState: 'solving',
+        pendingMove: moveQueue[0],
+        moveQueue: moveQueue.slice(1),
+        solverMoves: nextSolverMoves,
+        solverProgress: nextProgress,
+      });
+    } else {
+      // Animation still running — just switch state, completeMoveAnimation will feed next
+      set({ solverState: 'solving' });
+    }
+  },
 }));

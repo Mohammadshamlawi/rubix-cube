@@ -15,27 +15,41 @@ const KEY_TO_FACE: Record<string, FaceName> = {
 export function KeyBindings() {
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      // Ignore when typing in inputs
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
 
       const key = e.key.toLowerCase();
+      const state = useCubeStore.getState();
+
+      // Space toggles solve/stop
+      if (key === ' ') {
+        e.preventDefault();
+        if (state.solverState === 'idle') {
+          state.startSolve();
+        } else {
+          state.stopSolve();
+        }
+        return;
+      }
+
+      // Block manual moves during solve
+      if (state.solverState !== 'idle') return;
 
       if (key === 's') {
-        useCubeStore.getState().scramble();
+        state.scramble();
         return;
       }
       if (key === 'z') {
-        useCubeStore.getState().undo();
+        state.undo();
         return;
       }
 
       const face = KEY_TO_FACE[key];
       if (!face) return;
 
-      const dimensions = useCubeStore.getState().config.dimensions;
+      const dimensions = state.config.dimensions;
       const move = faceToMove(face, dimensions);
       const finalMove = e.shiftKey ? invertMove(move) : move;
-      useCubeStore.getState().queueMove(finalMove);
+      state.queueMove(finalMove);
     };
 
     window.addEventListener('keydown', handler);

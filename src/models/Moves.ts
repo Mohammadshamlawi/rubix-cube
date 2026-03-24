@@ -27,3 +27,13 @@ export function faceToMove(face: FaceName, dimensions: Dimensions): Move {
 }
 
 export const FACE_NAMES: FaceName[] = ['R', 'L', 'U', 'D', 'F', 'B'];
+
+export type SolverState = 'idle' | 'solving' | 'paused';
+
+export type SolverType = 'history' | 'algorithm';
+
+export interface SolverMove {
+  move: Move;
+  notation: string;
+  status: 'pending' | 'active' | 'done';
+}

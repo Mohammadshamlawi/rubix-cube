@@ -1,6 +1,7 @@
 import { Scene } from './components/Scene';
 import { ControlPanel } from './components/ui/ControlPanel';
 import { ConfigPanel } from './components/ui/ConfigPanel';
+import { SolverPanel } from './components/ui/SolverPanel';
 import { KeyBindings } from './components/ui/KeyBindings';
 
 function App() {
@@ -13,6 +14,8 @@ function App() {
         <ConfigPanel />
         <hr className="border-gray-700" />
         <ControlPanel />
+        <hr className="border-gray-700" />
+        <SolverPanel />
       </div>
       <KeyBindings />
     </div>

@@ -126,8 +126,8 @@ export function RubiksCube() {
   const pendingMove = useCubeStore(s => s.pendingMove);
   const isAnimating = useCubeStore(s => s.isAnimating);
   const setAnimating = useCubeStore(s => s.setAnimating);
-  const executeMove = useCubeStore(s => s.executeMove);
   const clearPending = useCubeStore(s => s.clearPending);
+  const completeMoveAnimation = useCubeStore(s => s.completeMoveAnimation);
 
   const bodyRef = useRef<THREE.InstancedMesh>(null);
   const stickerRef = useRef<THREE.InstancedMesh>(null);
@@ -210,10 +210,9 @@ export function RubiksCube() {
       .start()
       .onComplete(() => {
         animRef.current = null;
-        executeMove(move);
-        setAnimating(false);
+        completeMoveAnimation(move);
       });
-  }, [pendingMove, isAnimating, cubies, config.animationSpeed, setAnimating, clearPending, executeMove]);
+  }, [pendingMove, isAnimating, cubies, config.animationSpeed, setAnimating, clearPending, completeMoveAnimation]);
 
   useFrame(() => {
     JEASINGS.update();
