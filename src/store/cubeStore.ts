@@ -22,6 +22,7 @@ interface CubeStore {
   moveQueue: Move[];
   solverMoves: SolverMove[];
   solverProgress: number;
+  _steppingBack: boolean;
 
   // Scramble
   scrambleMoveCount: number;
@@ -42,6 +43,8 @@ interface CubeStore {
   stopSolve: () => void;
   pauseSolve: () => void;
   resumeSolve: () => void;
+  stepForward: () => void;
+  stepBack: () => void;
 }
 
 function resetState(config: CubeConfig) {
@@ -54,6 +57,7 @@ function resetState(config: CubeConfig) {
     moveQueue: [] as Move[],
     solverMoves: [] as SolverMove[],
     solverProgress: 0,
+    _steppingBack: false,
   };
 }
 
@@ -111,9 +115,28 @@ export const useCubeStore = create<CubeStore>((set, get) => ({
   setAnimating: (val) => set({ isAnimating: val }),
 
   completeMoveAnimation: (move) => {
-    const { cubies, config, moveHistory, moveQueue, solverState, solverMoves, solverProgress } = get();
+    const { cubies, config, moveHistory, moveQueue, solverState, solverMoves, solverProgress, _steppingBack } = get();
 
     const newCubies = applyMoveToState(cubies, move, config.dimensions);
+
+    // Step-back: the animated move was an inverse — undo history & solver progress
+    if (_steppingBack) {
+      const rewindIdx = solverProgress + 1; // the move we're rewinding
+      set({
+        cubies: newCubies,
+        moveHistory: moveHistory.slice(0, -1),
+        isAnimating: false,
+        pendingMove: null,
+        _steppingBack: false,
+        solverMoves: solverMoves.map((sm, i) =>
+          i === rewindIdx ? { ...sm, status: 'pending' as const } : sm
+        ),
+        solverProgress: solverProgress,
+        moveQueue: [solverMoves[rewindIdx].move, ...moveQueue],
+      });
+      return;
+    }
+
     const newHistory = [...moveHistory, move];
 
     const isSolving = solverState === 'solving' || solverState === 'paused';
@@ -223,5 +246,35 @@ export const useCubeStore = create<CubeStore>((set, get) => ({
       // Animation still running — just switch state, completeMoveAnimation will feed next
       set({ solverState: 'solving' });
     }
+  },
+
+  stepForward: () => {
+    const { solverState, moveQueue, isAnimating, solverMoves, solverProgress } = get();
+    if (solverState !== 'paused' || isAnimating || moveQueue.length === 0) return;
+
+    const nextProgress = solverProgress + 1;
+    set({
+      pendingMove: moveQueue[0],
+      moveQueue: moveQueue.slice(1),
+      solverMoves: solverMoves.map((sm, i) =>
+        i === nextProgress ? { ...sm, status: 'active' as const } : sm
+      ),
+      solverProgress: nextProgress,
+    });
+  },
+
+  stepBack: () => {
+    const { solverState, isAnimating, solverMoves, solverProgress } = get();
+    if (solverState !== 'paused' || isAnimating) return;
+
+    const lastDone = solverMoves[solverProgress];
+    if (!lastDone || lastDone.status !== 'done') return;
+
+    // Set inverse as pending move; completeMoveAnimation handles the rest via _steppingBack
+    set({
+      pendingMove: invertMove(lastDone.move),
+      solverProgress: solverProgress - 1,
+      _steppingBack: true,
+    });
   },
 }));

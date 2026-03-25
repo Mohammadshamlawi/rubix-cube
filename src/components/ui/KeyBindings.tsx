@@ -31,6 +31,12 @@ export function KeyBindings() {
         return;
       }
 
+      // Arrow keys step through solution when paused
+      if (state.solverState === 'paused') {
+        if (key === 'arrowleft') { e.preventDefault(); state.stepBack(); return; }
+        if (key === 'arrowright') { e.preventDefault(); state.stepForward(); return; }
+      }
+
       // Block manual moves during solve
       if (state.solverState !== 'idle') return;
 

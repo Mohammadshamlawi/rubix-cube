@@ -21,10 +21,14 @@ export function SolverPanel() {
   const solverProgress = useCubeStore(s => s.solverProgress);
   const moveHistory = useCubeStore(s => s.moveHistory);
   const dimensions = useCubeStore(s => s.config.dimensions);
+  const isAnimating = useCubeStore(s => s.isAnimating);
+  const moveQueue = useCubeStore(s => s.moveQueue);
   const startSolve = useCubeStore(s => s.startSolve);
   const stopSolve = useCubeStore(s => s.stopSolve);
   const pauseSolve = useCubeStore(s => s.pauseSolve);
   const resumeSolve = useCubeStore(s => s.resumeSolve);
+  const stepForward = useCubeStore(s => s.stepForward);
+  const stepBack = useCubeStore(s => s.stepBack);
   const setSolverType = useCubeStore(s => s.setSolverType);
 
   const is3x3 = dimensions.x === 3 && dimensions.y === 3 && dimensions.z === 3;
@@ -116,6 +120,25 @@ export function SolverPanel() {
           </button>
         )}
       </div>
+
+      {solverState === 'paused' && (
+        <div className="flex gap-2">
+          <button
+            className="flex-1 rounded bg-gray-600 px-3 py-2 text-sm font-semibold hover:bg-gray-500 disabled:opacity-40 disabled:hover:bg-gray-600"
+            disabled={isAnimating || !solverMoves[solverProgress] || solverMoves[solverProgress].status !== 'done'}
+            onClick={stepBack}
+          >
+            &#9664; Back
+          </button>
+          <button
+            className="flex-1 rounded bg-gray-600 px-3 py-2 text-sm font-semibold hover:bg-gray-500 disabled:opacity-40 disabled:hover:bg-gray-600"
+            disabled={isAnimating || moveQueue.length === 0}
+            onClick={stepForward}
+          >
+            Forward &#9654;
+          </button>
+        </div>
+      )}
 
       {totalMoves > 0 && (
         <div className="space-y-1.5">

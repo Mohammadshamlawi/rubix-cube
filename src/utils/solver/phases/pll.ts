@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unused-vars */
 import type { Solver } from '../algorithmSolver';
 import type { FaceId } from '../types';
 import { applyU, snapshotCubies } from './phaseUtils';
