@@ -46,3 +46,7 @@ src/
 ├── models/           # Config types, state types, move definitions
 └── utils/            # Cube builder, rotation engine, color resolver
 ```
+
+## License
+
+[MIT](LICENSE)
