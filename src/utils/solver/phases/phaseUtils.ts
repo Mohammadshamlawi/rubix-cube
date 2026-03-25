@@ -34,6 +34,14 @@ export function getUCornerRotation(from: string, to: string): string {
   return "U'";
 }
 
+/** Sexy-move insert/extract algorithms per D-corner slot (preserves D cross) */
+export const CORNER_SEXY_MOVES: Record<string, string> = {
+  DFR: "R U R' U'",
+  DFL: "L' U' L U",
+  DBR: "R' U' R U",
+  DBL: "L U L' U'",
+};
+
 /** Check if a slot name refers to a middle-layer edge */
 export function isMiddleSlot(slot: string): boolean {
   return slot === 'FR' || slot === 'FL' || slot === 'BR' || slot === 'BL';

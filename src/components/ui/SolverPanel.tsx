@@ -140,7 +140,7 @@ export function SolverPanel() {
         </div>
       )}
 
-      {totalMoves > 0 && (
+      {totalMoves > 0 && (<>
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-xs text-gray-400">
             <span>Move {Math.min(doneCount + (allDone ? 0 : 1), totalMoves)} of {totalMoves}</span>
@@ -153,9 +153,7 @@ export function SolverPanel() {
             />
           </div>
         </div>
-      )}
 
-      {totalMoves > 0 && (
         <div className="max-h-48 overflow-y-auto rounded-lg bg-gray-900/50 p-2 space-y-0.5 scrollbar-thin">
           {solverMoves.map((sm, i) => {
             const isActive = sm.status === 'active';
@@ -183,7 +181,7 @@ export function SolverPanel() {
             );
           })}
         </div>
-      )}
+      </>)}
 
       {totalMoves === 0 && solverState === 'idle' && (
         <p className="text-xs text-gray-500 text-center py-2">

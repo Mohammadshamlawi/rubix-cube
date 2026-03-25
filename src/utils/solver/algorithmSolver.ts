@@ -116,12 +116,10 @@ export class Solver {
   /** Find which corner slot a piece with colors (c1, c2, c3) currently occupies.
    *  Returns [slotName, rotationIndex] where rotation 0 = c1 in first dir, 1 = c1 in second dir, 2 = c1 in third dir */
   findCorner(c1: FaceId, c2: FaceId, c3: FaceId): [string, number] | null {
-    const colors = [c1, c2, c3];
+    const sorted1 = [c1, c2, c3].sort().join();
     for (const [name, slot] of Object.entries(CORNERS)) {
       const [x, y, z] = slot.pos;
       const stickers = slot.dirs.map(d => this.getSticker(x, y, z, d));
-      // Check if same set of colors
-      const sorted1 = [...colors].sort().join();
       const sorted2 = [...stickers].sort().join();
       if (sorted1 !== sorted2) continue;
       // Find where c1 is

@@ -1,7 +1,7 @@
 import type { Solver } from '../algorithmSolver';
 import type { FaceId } from '../types';
 import { CORNERS, EDGES, RIGHT_OF, LEFT_OF } from '../types';
-import { isMiddleSlot } from './phaseUtils';
+import { isMiddleSlot, CORNER_SEXY_MOVES } from './phaseUtils';
 
 /**
  * Phase 2: F2L — First Two Layers (Combined)
@@ -29,54 +29,27 @@ const F2L_SLOTS: F2LSlot[] = [
 // ─── Algorithm mirroring ────────────────────────────────────────
 
 /**
- * Mirror a single move token across the L-R axis.
- * R↔L with prime swap, U/F/B/D get prime swapped.
+ * Mirror a move token by swapping one pair of opposite faces and
+ * inverting the prime on all non-double moves.
+ * swapPair: the two faces that swap (e.g. ['R','L'] for LR mirror).
  */
-function mirrorLR(token: string): string {
+function mirrorToken(token: string, swapPair: [string, string]): string {
   const base = token.replace(/[2']/g, '');
   const prime = token.includes("'");
   const double = token.includes('2');
+  const [a, b] = swapPair;
 
   if (double) {
-    if (base === 'R') return 'L2';
-    if (base === 'L') return 'R2';
-    return token; // U2, F2, B2, D2 unchanged in LR mirror
-  }
-  switch (base) {
-    case 'R': return prime ? 'L' : "L'";
-    case 'L': return prime ? 'R' : "R'";
-    case 'U': return prime ? 'U' : "U'";
-    case 'D': return prime ? 'D' : "D'";
-    case 'F': return prime ? 'F' : "F'";
-    case 'B': return prime ? 'B' : "B'";
-    default: return token;
-  }
-}
-
-/**
- * Mirror a single move token across the F-B axis.
- * F↔B with prime swap, R/L/U/D get prime swapped.
- */
-function mirrorFB(token: string): string {
-  const base = token.replace(/[2']/g, '');
-  const prime = token.includes("'");
-  const double = token.includes('2');
-
-  if (double) {
-    if (base === 'F') return 'B2';
-    if (base === 'B') return 'F2';
+    if (base === a) return `${b}2`;
+    if (base === b) return `${a}2`;
     return token;
   }
-  switch (base) {
-    case 'F': return prime ? 'B' : "B'";
-    case 'B': return prime ? 'F' : "F'";
-    case 'R': return prime ? 'R' : "R'";
-    case 'L': return prime ? 'L' : "L'";
-    case 'U': return prime ? 'U' : "U'";
-    case 'D': return prime ? 'D' : "D'";
-    default: return token;
-  }
+  const swapped = base === a ? b : base === b ? a : base;
+  return prime ? swapped : `${swapped}'`;
 }
+
+const mirrorLR = (token: string) => mirrorToken(token, ['R', 'L']);
+const mirrorFB = (token: string) => mirrorToken(token, ['F', 'B']);
 
 /**
  * Adapt an FR-slot algorithm for any of the 4 F2L slots.
@@ -95,14 +68,7 @@ function adaptAlg(frAlg: string, slot: 'FR' | 'FL' | 'BR' | 'BL'): string {
   }
 }
 
-// ─── Corner extraction algorithms (per D-slot) ─────────────────
-
-const CORNER_EXTRACT: Record<string, string> = {
-  DFR: "R U R' U'",
-  DFL: "L' U' L U",
-  DBR: "R' U' R U",
-  DBL: "L U L' U'",
-};
+const CORNER_EXTRACT = CORNER_SEXY_MOVES;
 
 // ─── Edge extraction from middle layer ──────────────────────────
 

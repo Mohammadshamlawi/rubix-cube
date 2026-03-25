@@ -1,18 +1,8 @@
 import type { Solver } from '../algorithmSolver';
 import { CORNERS } from '../types';
-import { getUCornerRotation } from './phaseUtils';
+import { getUCornerRotation, CORNER_SEXY_MOVES } from './phaseUtils';
 
-/**
- * Insert algorithms: each swaps U-slot ↔ D-slot (plus some U-layer swaps).
- * Repeated application cycles through 3 corner orientations.
- * All preserve the D cross (no D rotations, face moves cancel out).
- */
-const CORNER_INSERT: Record<string, string> = {
-  DFR: "R U R' U'",
-  DFL: "L' U' L U",
-  DBR: "R' U' R U",
-  DBL: "L U L' U'",
-};
+const CORNER_INSERT = CORNER_SEXY_MOVES;
 
 /** The U-corner slot directly above each D-corner */
 const U_SLOT_ABOVE: Record<string, string> = {

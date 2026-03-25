@@ -7,7 +7,7 @@ import { invertMove, FACE_NAMES, faceToMove } from '../models/Moves';
 import { buildCubies } from '../utils/cubeBuilder';
 import { applyMoveToState } from '../utils/rotationEngine';
 import { generateHistorySolution, generateAlgorithmSolution, moveToNotation } from '../utils/solverEngine';
-const SOLVER_RESET = { solverMoves: [] as SolverMove[], solverProgress: 0 };
+const SOLVER_RESET = { solverMoves: [] as SolverMove[], solverProgress: 0, moveQueue: [] as Move[] };
 
 interface CubeStore {
   config: CubeConfig;
