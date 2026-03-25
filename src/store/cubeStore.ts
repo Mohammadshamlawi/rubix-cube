@@ -94,17 +94,17 @@ export const useCubeStore = create<CubeStore>((set, get) => ({
 
   scramble: () => {
     get().stopSolve();
-    const { config, scrambleMoveCount } = get();
-    let cubies = buildCubies(config);
-    const moves: Move[] = [];
+    const { config, scrambleMoveCount, cubies: currentCubies, moveHistory: currentHistory } = get();
+    let cubies = currentCubies;
+    const newMoves: Move[] = [];
     for (let i = 0; i < scrambleMoveCount; i++) {
       const face = FACE_NAMES[Math.floor(Math.random() * FACE_NAMES.length)];
       const move = faceToMove(face, config.dimensions);
       const m: Move = { ...move, direction: (Math.random() < 0.5 ? 1 : -1) as 1 | -1 };
       cubies = applyMoveToState(cubies, m, config.dimensions);
-      moves.push(m);
+      newMoves.push(m);
     }
-    set({ cubies, moveHistory: moves, pendingMove: null, isAnimating: false, ...SOLVER_RESET });
+    set({ cubies, moveHistory: [...currentHistory, ...newMoves], pendingMove: null, isAnimating: false, ...SOLVER_RESET });
   },
 
   reset: () => {
