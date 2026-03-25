@@ -2,6 +2,7 @@ import { Canvas } from '@react-three/fiber';
 import { Environment } from '@react-three/drei';
 import { RubiksCube } from './RubiksCube';
 import { Controls } from './Controls';
+import { CubeRotator } from './CubeRotator';
 
 export function Scene() {
   return (
@@ -10,7 +11,9 @@ export function Scene() {
       <directionalLight position={[5, 8, 5]} intensity={1.0} />
       <directionalLight position={[-3, 4, -2]} intensity={0.3} />
       <Environment preset="studio" environmentIntensity={0.3} />
-      <RubiksCube />
+      <CubeRotator>
+        <RubiksCube />
+      </CubeRotator>
       <Controls />
     </Canvas>
   );
