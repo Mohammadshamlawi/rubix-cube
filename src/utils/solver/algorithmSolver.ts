@@ -14,6 +14,11 @@ import {
   buildCubieIndex,
 } from './types';
 import { solveDCross } from './phases/dCross';
+import { solveF2L } from './phases/f2l';
+import { solveOLL } from './phases/oll';
+import { solvePLL } from './phases/pll';
+import { optimizeMoves } from './phases/moveOptimizer';
+// Legacy phases (kept as fallback)
 import { solveDCorners } from './phases/dCorners';
 import { solveMiddleEdges } from './phases/middleEdges';
 import { solveYellowCross } from './phases/yellowCross';
@@ -139,12 +144,62 @@ export class Solver {
 }
 
 /**
- * Generate an algorithmic solution for a 3x3x3 cube.
+ * Generate an algorithmic solution for a 3x3x3 cube using CFOP method.
  * Returns Move[] that will solve the cube from its current state.
+ *
+ * CFOP phases:
+ * 1. Cross — solve D-layer edges
+ * 2. F2L — pair and insert corner+edge together (4 slots)
+ * 3. OLL — orient last layer (2-look: edges then corners)
+ * 4. PLL — permute last layer (full 21 algorithms)
+ * 5. Move optimization — cancel/merge redundant moves
  */
 export function generateAlgorithmSolution(cubies: CubieData[], config: CubeConfig): Move[] {
-  const solver = new Solver(cubies, config);
+  // Try CFOP first, fall back to legacy if it fails
+  const cfopResult = tryCFOP(cubies, config);
+  if (cfopResult) return cfopResult;
 
+  // Fallback: legacy beginner method
+  return legacySolve(cubies, config);
+}
+
+function tryCFOP(cubies: CubieData[], config: CubeConfig): Move[] | null {
+  const solver = new Solver(cubies, config);
+  if (solver.isSolved()) return [];
+
+  try {
+    // Phase 1: Cross
+    solveDCross(solver);
+
+    // Phase 2: F2L (combined corner+edge pairing)
+    solveF2L(solver);
+
+    // Phase 3: OLL (2-look: orient edges, then orient corners)
+    solveOLL(solver);
+
+    // Phase 4: PLL (full 21-algorithm recognition)
+    solvePLL(solver);
+
+    // Final AUF
+    for (let u = 0; u < 4; u++) {
+      if (solver.isSolved()) break;
+      solver.apply('U');
+    }
+
+    if (solver.isSolved()) {
+      // Optimize move sequence
+      const optimized = optimizeMoves(solver.moves);
+      return notationToMoves(optimized.join(' '), solver.dims);
+    }
+  } catch {
+    // CFOP failed — fall through to legacy
+  }
+
+  return null;
+}
+
+function legacySolve(cubies: CubieData[], config: CubeConfig): Move[] {
+  const solver = new Solver(cubies, config);
   if (solver.isSolved()) return [];
 
   // Phase 1: D cross
@@ -157,17 +212,18 @@ export function generateAlgorithmSolution(cubies: CubieData[], config: CubeConfi
   solveYellowCross(solver);
   // Phase 5: Orient U corners (Sune)
   solveYellowFace(solver);
-  // Phase 6: Permute U corners (Aa perm — preserves orientation)
+  // Phase 6: Permute U corners
   solvePermuteCorners(solver);
   // Phase 7: Permute U edges
   solvePermuteEdges(solver);
 
-  // Final AUF: try U rotations to align everything
+  // Final AUF
   for (let u = 0; u < 4; u++) {
     if (solver.isSolved()) break;
     solver.apply('U');
   }
 
-  // Convert accumulated notation to Move[]
-  return notationToMoves(solver.moves.join(' '), solver.dims);
+  // Optimize even legacy solution
+  const optimized = optimizeMoves(solver.moves);
+  return notationToMoves(optimized.join(' '), solver.dims);
 }
